@@ -20,6 +20,7 @@ export default class AnimatedNumber extends Component {
     totalFrames: number;
     tweenStep: number;
     tweenHandle: number;
+    finishTimer: any;
     state: {
         currentValue: number;
         frame: number;
@@ -74,10 +75,40 @@ export default class AnimatedNumber extends Component {
     }
 
     componentWillUnmount() {
-        this.endTween();
+        this.clearFinishTimer();
+        raf.cancel(this.tweenHandle);
+        this.tweenHandle = null;
     }
 
-    prepareTween() {
+    clearFinishTimer() {
+        if (this.finishTimer) {
+            clearTimeout(this.finishTimer);
+            this.finishTimer = null;
+        }
+    }
+
+    finishTween() {
+        this.clearFinishTimer();
+        raf.cancel(this.tweenHandle);
+        this.tweenHandle = null;
+        if (this.state.currentValue !== this.props.value) {
+            this.setState({
+                ...this.state,
+                currentValue: this.props.value
+            });
+        }
+    }
+
+    prepareTween(props: AnimatedNumberProps = this.props) {
+        const duration = props.duration || ANIMATION_DURATION;
+        this.clearFinishTimer();
+        // Guarantee the exact final value even if the last animation
+        // frame is dropped (e.g. on mobile browsers, where the value
+        // could otherwise stop short of the target): if raf never
+        // delivers the finishing frame, this timer finishes the tween.
+        this.finishTimer = setTimeout(() => {
+            this.finishTween();
+        }, duration + 50);
         this.tweenHandle = raf((timestamp) => {
             this.tweenValue(timestamp, true);
         });
@@ -85,11 +116,7 @@ export default class AnimatedNumber extends Component {
     }
 
     endTween() {
-        raf.cancel(this.tweenHandle);
-        this.setState({
-            ...this.state,
-            currentValue: this.props.value
-        });
+        this.finishTween();
     }
 
     ensureSixtyFps(timestamp) {
